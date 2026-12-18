@@ -10,6 +10,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Diagnose OIDC claims without printing token
+        shell: bash
+        run: |
+          set -euo pipefail
+          response=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL")
+          token=$(python -c 'import json,sys; print(json.load(sys.stdin)["value"])' <<< "$response")
+          python - "$token" <<'PYTOKEN'
+          import base64, json, sys
+          payload = sys.argv[1].split(".")[1]
+          claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+          for key in ("repository_owner_id","repository_id","repository","repository_visibility",
+                      "ref","event_name","sub","workflow_ref"):
+              print(f"{key}={claims.get(key, '<missing>')}")
+          PYTOKEN
+    steps:
       - name: Verify short-lived service account impersonation
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
         with:
