@@ -1,0 +1,23 @@
+name: Verify Workforce GCP identity
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository_id == '1502466222'
+    environment: workforce-v1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify short-lived service account impersonation
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: argus-517221
+          workload_identity_provider: projects/923916837073/locations/global/workloadIdentityPools/argus-wfv1-github/providers/github
+          service_account: argus-wfv1-deploy@argus-517221.iam.gserviceaccount.com
+          create_credentials_file: false
+          export_environment_variables: false
+          token_format: access_token
+          access_token_lifetime: 300s
+          access_token_scopes: https://www.googleapis.com/auth/cloud-platform.read-only
