@@ -1,3 +1,4 @@
+from eligibility import linear_guard
 import os
 from harness import create_app, firestore
 
@@ -10,4 +11,7 @@ app = create_app(
     ),
     os.environ["ALLOWED_PROJECT_UUID"],
     os.environ["OIDC_AUDIENCE"],
+    eligibility=linear_guard(
+        os.environ["LINEAR_AUTHORIZATION"], os.environ["LINEAR_TEAM_UUID"]
+    ),
 )

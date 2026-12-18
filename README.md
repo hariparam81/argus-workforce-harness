@@ -1,6 +1,6 @@
 # Workforce execution state API • ARG-26
 
-Development build. No automatic pickup, Linear writes, secret access or provider calls. Do not expose this service to live tasks until the trusted Linear eligibility and revocation adapter, spending controls and independent validation are complete.
+Development build. No automatic pickup, Linear writes, secret access or provider calls. Do not expose this service to live tasks until the live Linear adapter qualification, spending controls and independent validation are complete.
 
 ## Test
 Use Python 3.12 and Java 21. Install requirements.txt and pytest in a virtual environment. Start the Google Firestore emulator on 127.0.0.1 port 8787. Tested with emulator 1.19.8.
@@ -20,3 +20,8 @@ A replacement needs explicit recover permission and matching previous and recove
 
 ## Remaining work
 Integrate a trusted authorization writer, live role qualification, provider reconciliation, denial logging, checkpoint reference validation, budget enforcement and scheduling. Verify container, IAM, private deployment and laptop-off recovery. No launch or deployment approval implied.
+
+## Linear eligibility
+Set LINEAR_AUTHORIZATION via a read-only secret binding (full Authorization header value) and LINEAR_TEAM_UUID. Use immutable issue UUIDs. The trusted authorization writer must pin linear.updated_at (exact Linear updatedAt), linear.assignee_id (approved position account), linear.state_id and each actor's label_id. Only unstarted and started state types are eligible. Preserve explicit assignment, gate, dependency and executor checks in the trusted writer. Changes require reauthorization.
+
+The API checks local scope before fetching a single issue, repeats the check on each transaction attempt and rejects changed Firestore policy versions. No queue scans or Linear writes. A 503 can indicate incomplete or unavailable Linear data. Linear and Firestore cannot commit atomically. Revalidate at the external effect boundary before enabling dispatch. Synthetic Linear responses cover scope rejection. Live authentication and GraphQL compatibility still require qualification.

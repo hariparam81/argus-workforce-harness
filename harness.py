@@ -54,7 +54,7 @@ def google_identity(token, audience):
     return claims["sub"]
 
 
-def create_app(db, project, audience, identity=google_identity):
+def create_app(db, project, audience, identity=google_identity, *, eligibility):
     if not project or not audience:
         raise ValueError("Explicit project and audience required")
     app = Flask(__name__)
@@ -89,11 +89,12 @@ def create_app(db, project, audience, identity=google_identity):
         policy = db.collection("authorizations").document(task)
 
         @firestore.transactional
-        def execute(tx):
+        def execute(tx, checked_version):
             def read(ref):
                 return ref.get(transaction=tx).to_dict() or {}
 
             snap = policy.get(transaction=tx)
+            require(snap.update_time == checked_version, 403)
             rule = snap.to_dict() or {}
             now = snap.read_time
             grant = rule.get("actors", {}).get(actor, {})
@@ -266,7 +267,25 @@ def create_app(db, project, audience, identity=google_identity):
         # Randomize retries so competing workers do not reacquire locks together.
         for attempt in range(6):
             try:
-                return execute(db.transaction(max_attempts=1))
+                # Never query a caller-selected issue without explicit local scope.
+                checked = policy.get()
+                rule = checked.to_dict() or {}
+                grant = rule.get("actors", {}).get(actor, {})
+                require(
+                    rule.get("project") == project
+                    and rule.get("revision") == revision
+                    and rule.get("eligible") is True
+                    and rule.get("position")
+                    and rule.get("until", checked.read_time) > checked.read_time
+                    and op in grant.get("ops", []),
+                    403,
+                )
+                try:
+                    allowed = eligibility(task, rule, grant)
+                except Exception:
+                    abort(503)
+                require(allowed is True, 403)
+                return execute(db.transaction(max_attempts=1), checked.update_time)
             except ValueError as exc:
                 if not isinstance(exc.__cause__, Aborted):
                     raise

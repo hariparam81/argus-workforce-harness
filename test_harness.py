@@ -28,7 +28,7 @@ def setup():
             actors={"a": grant, "b": grant, "audit": {"ops": ["reconcile_task"]}},
         )
     )
-    app = create_app(db, project, "demo", lambda t, aud: t)
+    app = create_app(db, project, "demo", lambda t, aud: t, eligibility=lambda *_: True)
 
 
 def call(op="claim_task", actor="a", expected=200, **kw):
@@ -127,10 +127,78 @@ def test_retry_release():
 
 
 def test_invalid_google_token():
-    service = create_app(db, project, "demo")
+    service = create_app(db, project, "demo", eligibility=lambda *_: True)
     with service.test_client() as client:
         response = client.post(
             "/v1/claim_task", json={}, headers={"Authorization": "Bearer invalid"}
         )
         assert response.status_code == 401
+    assert not state.get().exists
+
+
+def test_linear_boundary():
+    global app
+    from eligibility import linear_guard
+    from unittest.mock import Mock
+
+    issue = dict(
+        id=task,
+        archivedAt=None,
+        updatedAt="v1",
+        team={"id": "T"},
+        project={"id": project},
+        assignee={"id": "A"},
+        state=dict(id="S", type="started"),
+        labels={"nodes": [{"id": "L"}]},
+    )
+    response = Mock(status_code=200)
+    response.json.return_value = {"data": {"issue": issue}}
+    post = Mock(return_value=response)
+    app = create_app(
+        db,
+        project,
+        "demo",
+        lambda t, a: t,
+        eligibility=linear_guard("fixture", "T", post),
+    )
+    policy.update(
+        {
+            "linear": dict(updated_at="v1", assignee_id="A", state_id="S"),
+            "actors.a.label_id": "L",
+        }
+    )
+    call(actor="unlisted", expected=403)
+    post.assert_not_called()
+    for field, value in [
+        ("project", {"id": "other"}),
+        ("assignee", None),
+        ("updatedAt", "v2"),
+        ("archivedAt", "today"),
+        ("labels", {"nodes": []}),
+        ("state", dict(type="completed", id="S")),
+    ]:
+        old = issue[field]
+        issue[field] = value
+        call(expected=403)
+        issue[field] = old
+    response.status_code = 429
+    call(expected=503)
+    assert not state.get().exists
+    response.status_code = 200
+    c = claim()
+    before = state.get().update_time
+    issue["project"] = None
+    call("heartbeat", **c, expected=403)
+    assert state.get().update_time == before
+
+
+def test_revoked_during_check():
+    global app
+
+    def revoke(*_):
+        policy.update({"eligible": False})
+        return True
+
+    app = create_app(db, project, "demo", lambda t, a: t, eligibility=revoke)
+    call(expected=403)
     assert not state.get().exists
