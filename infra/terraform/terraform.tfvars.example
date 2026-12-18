@@ -1,0 +1,15 @@
+project_id               = "argus-517221"
+expected_project_number  = "923916837073"
+
+# Leave every resource switch false until the referenced decisions are in the
+# Human decision register and the reviewed GCP inventory is attached.
+enable_apis             = false
+provision_firestore     = false
+deploy_runtime          = false
+scheduler_job_enabled   = false
+create_budget           = false
+
+# These are deliberately unresolved until Atlas confirms existing regions,
+# database mode, residency requirements, billing account and service limits.
+region            = null
+firestore_location = null

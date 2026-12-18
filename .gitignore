@@ -1,0 +1,12 @@
+# Terraform state, plans, and local provider cache
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+terraform.rc
+.terraformrc
+
+# Operator-specific variables may contain project and approval references
+infra/terraform/terraform.tfvars
+infra/terraform/terraform.tfvars.json
