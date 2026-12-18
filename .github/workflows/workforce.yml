@@ -24,7 +24,6 @@ jobs:
                       "ref","event_name","sub","workflow_ref"):
               print(f"{key}={claims.get(key, '<missing>')}")
           PYTOKEN
-    steps:
       - name: Verify short-lived service account impersonation
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
         with:
