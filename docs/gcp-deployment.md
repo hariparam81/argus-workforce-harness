@@ -12,14 +12,14 @@ This directory prepares a least-privilege deployment for the existing Argus proj
 - Existing Linear Secret Manager names do not establish that their tokens are read-only. The API must not receive a Linear token until the token's scopes and V1 project restriction are independently verified or a dedicated restricted credential is issued.
 - ARG-22 explicitly prohibits provisioning from its current work package.
 - Human-approved GCP region: `us-west1` (Oregon), recorded in DEC-TRANS-014. Use this for regional resources and Firestore unless a fresh inventory or residency requirement reveals a conflict.
-- The latest operator inventory confirmed Firestore and Cloud Run APIs were enabled after prompts, and Billing Budgets API is enabled. The inventory stopped during the Scheduler section; Scheduler status and remaining resource inventory still need completion. The billing account is linked and billing enabled, but current project spend is unknown and the billing account has no budgets listed.
+- The completed operator inventory confirmed Firestore, Cloud Run, Artifact Registry, and Billing Budgets APIs are enabled. No Firestore databases, Cloud Run services, Artifact Registry repositories, or billing budgets were listed. Cloud Scheduler API is disabled. No matching project-level grants for the listed executor/deploy service accounts were returned; the deploy service account's workload identity binding is present. Current project spend remains unknown.
 - `scripts/gcp-inventory.sh` now bounds each remote `gcloud` query to 15 seconds by default and continues after a timeout. Set `GCP_QUERY_TIMEOUT_SECONDS` to a positive integer to adjust it. A timed-out Scheduler query means its job inventory is unknown, not that there are no jobs.
 - The $20 one-time Workforce V1 ceiling is approved through 2026-12-28 (DEC-TRANS-011/014). It is not recurring authorization. Exact Terraform resource count, current spend, pending costs, and forecast must be reviewed before apply.
 - No runtime, database, budget alert, scheduler job, or new IAM grant has been created by this configuration.
 
 ## Cost controls
 
-The Terraform budget resource is scoped to this project and sets USD 20 alerts at 50%, 80%, and 100%. Budget alerts notify; they do not cap spend. Cloud Run is configured for zero minimum and one maximum instance. Scheduler retries are zero and the job remains paused. The scheduler job and any post-launch recurring service require separate review against the actual cost report. No inference service or model key is included.
+The Terraform budget resource is scoped to this project and sets USD 20 alerts at 50%, 80%, and 100%. Budget alerts notify; they do not cap spend. Cloud Run is configured for zero minimum and one maximum instance. Scheduler API and job creation stay disabled unless `scheduler_job_enabled = true`; when requested, the job is created paused with retries zero. The scheduler job and any post-launch recurring service require separate review against the actual cost report. No inference service or model key is included.
 
 ## Required inputs before a plan that changes cloud resources
 
