@@ -2,10 +2,9 @@ locals {
   project_number_matches = data.google_project.selected.number == var.expected_project_number
   gated_change_requested = var.enable_apis || var.provision_firestore || var.deploy_runtime || var.scheduler_job_enabled || var.create_budget
   approvals_present      = try(length(trimspace(var.gate_record_refs.g1)) > 0 && length(trimspace(var.gate_record_refs.g2)) > 0 && length(trimspace(var.gate_record_refs.g3)) > 0, false)
-  required_apis = toset([
+  required_apis = toset(concat([
     "artifactregistry.googleapis.com",
     "billingbudgets.googleapis.com",
-    "cloudscheduler.googleapis.com",
     "firestore.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
@@ -14,7 +13,7 @@ locals {
     "secretmanager.googleapis.com",
     "serviceusage.googleapis.com",
     "sts.googleapis.com",
-  ])
+  ], var.scheduler_job_enabled ? ["cloudscheduler.googleapis.com"] : []))
 }
 
 resource "terraform_data" "guardrails" {
