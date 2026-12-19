@@ -7,6 +7,19 @@ EXPECTED_PROJECT_NUMBER="923916837073"
 # gcloud can offer to enable a missing API while listing a resource. Disable
 # interactive prompts so an inventory query can never change project state.
 export CLOUDSDK_CORE_DISABLE_PROMPTS=1
+GCP_QUERY_TIMEOUT_SECONDS="${GCP_QUERY_TIMEOUT_SECONDS:-15}"
+if [[ ! "$GCP_QUERY_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+  printf 'ERROR: GCP_QUERY_TIMEOUT_SECONDS must be a positive integer.\n' >&2
+  exit 2
+fi
+
+run_command() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout --foreground --kill-after=5s "${GCP_QUERY_TIMEOUT_SECONDS}s" "$@"
+  else
+    "$@"
+  fi
+}
 
 if ! command -v gcloud >/dev/null 2>&1; then
   printf 'ERROR: gcloud is not installed. Run this from the existing Google Cloud Shell.\n' >&2
@@ -27,9 +40,13 @@ run_query() {
   local description="$1"
   shift
   printf '\n-- %s --\n' "$description"
-  "$@" || {
+  run_command "$@" || {
     local status=$?
-    printf 'Query unavailable (exit %s).\n' "$status"
+    if [[ "$status" -eq 124 || "$status" -eq 137 ]]; then
+      printf 'Query timed out after %s seconds; continuing.\n' "$GCP_QUERY_TIMEOUT_SECONDS"
+    else
+      printf 'Query unavailable (exit %s).\n' "$status"
+    fi
   }
 }
 
@@ -42,9 +59,15 @@ run_query "Billing enabled and billing account ID; no spend data" \
   gcloud billing projects describe "$PROJECT_ID" --format='yaml(billingEnabled,billingAccountName)'
 
 section "Enabled APIs"
-ENABLED_APIS="$(gcloud services list --enabled --project="$PROJECT_ID" --format='value(config.name)' 2>/dev/null || true)"
+API_QUERY_STATUS=0
+ENABLED_APIS="$(run_command gcloud services list --enabled --project="$PROJECT_ID" --format='value(config.name)' 2>/dev/null)" || API_QUERY_STATUS=$?
 if [[ -n "$ENABLED_APIS" ]]; then
   printf '%s\n' "$ENABLED_APIS"
+  if [[ "$API_QUERY_STATUS" -eq 124 || "$API_QUERY_STATUS" -eq 137 ]]; then
+    printf 'Enabled API inventory timed out after %s seconds; results may be partial.\n' "$GCP_QUERY_TIMEOUT_SECONDS"
+  fi
+elif [[ "$API_QUERY_STATUS" -eq 124 || "$API_QUERY_STATUS" -eq 137 ]]; then
+  printf 'Enabled API inventory timed out after %s seconds.\n' "$GCP_QUERY_TIMEOUT_SECONDS"
 else
   printf 'Enabled API inventory unavailable.\n'
 fi
@@ -71,7 +94,11 @@ fi
 
 section "Cloud Scheduler jobs"
 if api_enabled "cloudscheduler.googleapis.com"; then
-  SCHEDULER_LOCATIONS="$(gcloud scheduler locations list --project="$PROJECT_ID" --format='value(locationId)' 2>/dev/null || true)"
+  SCHEDULER_STATUS=0
+  SCHEDULER_LOCATIONS="$(run_command gcloud scheduler locations list --project="$PROJECT_ID" --format='value(locationId)' 2>/dev/null)" || SCHEDULER_STATUS=$?
+  if [[ "$SCHEDULER_STATUS" -eq 124 || "$SCHEDULER_STATUS" -eq 137 ]]; then
+    printf 'Scheduler location lookup timed out after %s seconds; continuing with any locations returned.\n' "$GCP_QUERY_TIMEOUT_SECONDS"
+  fi
   if [[ -n "$SCHEDULER_LOCATIONS" ]]; then
     while IFS= read -r LOCATION; do
       [[ -n "$LOCATION" ]] || continue
@@ -95,7 +122,7 @@ else
 fi
 
 section "Budget alerts"
-BILLING_ACCOUNT="$(gcloud billing projects describe "$PROJECT_ID" --format='value(billingAccountName)' 2>/dev/null || true)"
+BILLING_ACCOUNT="$(run_command gcloud billing projects describe "$PROJECT_ID" --format='value(billingAccountName)' 2>/dev/null || true)"
 if [[ -n "$BILLING_ACCOUNT" ]] && api_enabled "billingbudgets.googleapis.com"; then
   BILLING_ACCOUNT_ID="${BILLING_ACCOUNT##*/}"
   run_query "Budgets on the linked billing account; inspect project filters in the output" \
@@ -106,7 +133,7 @@ fi
 
 section "Relevant project IAM grants"
 if command -v jq >/dev/null 2>&1; then
-  gcloud projects get-iam-policy "$PROJECT_ID" --format=json 2>/dev/null | jq -r '
+  run_command gcloud projects get-iam-policy "$PROJECT_ID" --format=json 2>/dev/null | jq -r '
     .bindings[] as $binding
     | $binding.members[]
     | select(test("^serviceAccount:(sa-codex|sa-claude-work|sa-claude-code|sa-muse|argus-wfv1-deploy|argus-wfv1-runtime|argus-wfv1-authz-writer|argus-wfv1-scheduler)@argus-517221\\.iam\\.gserviceaccount\\.com$"))
@@ -118,9 +145,9 @@ fi
 
 section "Linear secret metadata and access policies"
 for SECRET in linear-key-atlas linear-key-janus linear-key-mentor linear-key-mercury linear-key-minerva linear-key-saga linear-key-veritas linear-key-vulcan; do
-  if gcloud secrets describe "$SECRET" --project="$PROJECT_ID" --format='value(name)' >/dev/null 2>&1; then
+  if run_command gcloud secrets describe "$SECRET" --project="$PROJECT_ID" --format='value(name)' >/dev/null 2>&1; then
     printf '\n-- %s --\n' "$SECRET"
-    gcloud secrets get-iam-policy "$SECRET" --project="$PROJECT_ID" --format='yaml(bindings)' || printf 'Secret IAM query unavailable.\n'
+    run_command gcloud secrets get-iam-policy "$SECRET" --project="$PROJECT_ID" --format='yaml(bindings)' || printf 'Secret IAM query unavailable.\n'
   else
     printf '\n-- %s --\nSecret not found or metadata access denied.\n' "$SECRET"
   fi
