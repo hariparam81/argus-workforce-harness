@@ -11,7 +11,10 @@ This directory prepares a least-privilege deployment for the existing Argus proj
 - The current development API uses one Firestore client for authorization documents and execution state. That cannot enforce the PRD rule that only a trusted control plane may write authorizations. The IaC therefore separates state and authorization databases, grants the API read-only access to authorization policy, and requires an independent runtime-boundary review before Cloud Run can be enabled. The API must be updated to use both databases before runtime deployment.
 - Existing Linear Secret Manager names do not establish that their tokens are read-only. The API must not receive a Linear token until the token's scopes and V1 project restriction are independently verified or a dedicated restricted credential is issued.
 - ARG-22 explicitly prohibits provisioning from its current work package.
-- GCP region, Firestore location, billing account, current spend, and enabled API inventory still need a read-only Atlas review.
+- Human-approved GCP region: `us-west1` (Oregon), recorded in DEC-TRANS-014. Use this for regional resources and Firestore unless a fresh inventory or residency requirement reveals a conflict.
+- The latest operator inventory confirmed Firestore and Cloud Run APIs were enabled after prompts, and Billing Budgets API is enabled. The inventory stopped during the Scheduler section; Scheduler status and remaining resource inventory still need completion. The billing account is linked and billing enabled, but current project spend is unknown and the billing account has no budgets listed.
+- `scripts/gcp-inventory.sh` now bounds each remote `gcloud` query to 15 seconds by default and continues after a timeout. Set `GCP_QUERY_TIMEOUT_SECONDS` to a positive integer to adjust it. A timed-out Scheduler query means its job inventory is unknown, not that there are no jobs.
+- The $20 one-time Workforce V1 ceiling is approved through 2026-12-28 (DEC-TRANS-011/014). It is not recurring authorization. Exact Terraform resource count, current spend, pending costs, and forecast must be reviewed before apply.
 - No runtime, database, budget alert, scheduler job, or new IAM grant has been created by this configuration.
 
 ## Cost controls
@@ -31,7 +34,7 @@ The Terraform budget resource is scoped to this project and sets USD 20 alerts a
 ## Operator flow after gates
 
 1. Use the existing verified project and current billing account. Do not create a new project or repurpose an existing database.
-2. Copy `terraform.tfvars.example` to an untracked `terraform.tfvars`. Fill region and database location from Atlas's inventory. Keep `scheduler_job_enabled = false` for initial manual API qualification.
+2. Copy `terraform.tfvars.example` to an untracked `terraform.tfvars`. The approved region values are `us-west1`; confirm them against fresh database and residency inventory before apply. Keep `scheduler_job_enabled = false` for initial manual API qualification.
 3. Set `gate_record_refs` to the real G1/G2/G3 decision IDs. Do not enter placeholders.
 4. Review Terraform's proposed resources and IAM members with Atlas and Veritas. Stop if it grants access outside the dedicated database or selected secret, changes an existing service, enables public invocation, enables recurring pickup, or estimates costs that can exhaust the remaining USD 20 authorization.
 5. Apply only after the Human's applicable gates are recorded. Capture the plan, apply result, service URL, database location, budget settings, IAM policy, and actual cost evidence in the approved Drive and Linear records.
