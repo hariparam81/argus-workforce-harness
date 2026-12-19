@@ -1,0 +1,15 @@
+project_id               = "argus-517221"
+expected_project_number  = "923916837073"
+
+# Leave every resource switch false until the referenced decisions are in the
+# Human decision register and the reviewed GCP inventory is attached.
+enable_apis             = false
+provision_firestore     = false
+deploy_runtime          = false
+scheduler_job_enabled   = false
+create_budget           = false
+
+# Human-approved G2 region. Confirm fresh inventory and residency constraints
+# before applying; use us-west1 for both regional resources and Firestore.
+region             = "us-west1"
+firestore_location = "us-west1"
