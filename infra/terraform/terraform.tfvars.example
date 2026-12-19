@@ -9,7 +9,7 @@ deploy_runtime          = false
 scheduler_job_enabled   = false
 create_budget           = false
 
-# These are deliberately unresolved until Atlas confirms existing regions,
-# database mode, residency requirements, billing account and service limits.
-region            = null
-firestore_location = null
+# Human-approved G2 region. Confirm fresh inventory and residency constraints
+# before applying; use us-west1 for both regional resources and Firestore.
+region             = "us-west1"
+firestore_location = "us-west1"
